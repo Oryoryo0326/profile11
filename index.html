@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>改良版FPSゲーム</title>
+<style>
+  body { margin:0; overflow:hidden; background:#222; }
+  canvas { display:block; }
+  #ui {
+    position:absolute;
+    top:10px;
+    left:10px;
+    color:white;
+    font-family:sans-serif;
+  }
+</style>
+</head>
+<body>
+<div id="ui">HP: <span id="hp">100</span> | スコア: <span id="score">0</span></div>
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+const map = { x:50, y:50, w:canvas.width-100, h:canvas.height-100 };
+
+let player = { x: canvas.width/2, y: canvas.height/2, angle:0, speed:4, hp:100 };
+let bullets = [];
+let enemyBullets = [];
+let enemies = [];
+let score = 0;
+
+function spawnEnemy(){
+  enemies.push({
+    x: Math.random()*map.w + map.x,
+    y: Math.random()*map.h + map.y,
+    size:20,
+    speed:1.2,
+    shootTimer:0
+  });
+}
+for(let i=0;i<3;i++) spawnEnemy();
+
+let keys = {};
+document.addEventListener("keydown", e=>keys[e.key]=true);
+document.addEventListener("keyup", e=>keys[e.key]=false);
+
+// 射撃
+canvas.addEventListener("click", ()=>{
+  bullets.push({
+    x: player.x,
+    y: player.y,
+    dx: Math.cos(player.angle)*8,
+    dy: Math.sin(player.angle)*8
+  });
+});
+
+function update(){
+  if(player.hp <= 0) return;
+
+  // 移動（WASD）
+  if(keys["w"]) player.y -= player.speed;
+  if(keys["s"]) player.y += player.speed;
+  if(keys["a"]) player.x -= player.speed;
+  if(keys["d"]) player.x += player.speed;
+
+  // 向き（矢印キー）
+  if(keys["ArrowUp"]) player.angle = -Math.PI/2;
+  if(keys["ArrowDown"]) player.angle = Math.PI/2;
+  if(keys["ArrowLeft"]) player.angle = Math.PI;
+  if(keys["ArrowRight"]) player.angle = 0;
+
+  // 壁制限
+  player.x = Math.max(map.x, Math.min(map.x+map.w, player.x));
+  player.y = Math.max(map.y, Math.min(map.y+map.h, player.y));
+
+  bullets.forEach(b=>{ b.x += b.dx; b.y += b.dy; });
+  enemyBullets.forEach(b=>{ b.x += b.dx; b.y += b.dy; });
+
+  enemies.forEach(e=>{
+    const dx = player.x - e.x;
+    const dy = player.y - e.y;
+    const dist = Math.sqrt(dx*dx+dy*dy);
+    e.x += dx/dist * e.speed;
+    e.y += dy/dist * e.speed;
+
+    e.shootTimer++;
+    if(e.shootTimer > 60){
+      e.shootTimer = 0;
+      enemyBullets.push({
+        x: e.x,
+        y: e.y,
+        dx: dx/dist*5,
+        dy: dy/dist*5
+      });
+    }
+  });
+
+  // 命中
+  bullets.forEach((b,bi)=>{
+    enemies.forEach((e,ei)=>{
+      let dx = b.x - e.x;
+      let dy = b.y - e.y;
+      if(Math.sqrt(dx*dx+dy*dy) < e.size){
+        enemies.splice(ei,1);
+        bullets.splice(bi,1);
+        score++;
+        document.getElementById("score").textContent = score;
+        spawnEnemy();
+      }
+    });
+  });
+
+  enemyBullets.forEach((b,bi)=>{
+    let dx = b.x - player.x;
+    let dy = b.y - player.y;
+    if(Math.sqrt(dx*dx+dy*dy) < 15){
+      enemyBullets.splice(bi,1);
+      player.hp -= 3;
+      document.getElementById("hp").textContent = player.hp;
+    }
+  });
+}
+
+function drawHuman(x,y,angle,color){
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.rotate(angle);
+
+  // 頭
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(0,-18,8,0,Math.PI*2);
+  ctx.fill();
+
+  // 体
+  ctx.fillRect(-4,-10,8,20);
+
+  // 腕
+  ctx.fillRect(-10,-5,6,3);
+  ctx.fillRect(4,-5,6,3);
+
+  // 足
+  ctx.fillRect(-4,10,3,8);
+  ctx.fillRect(1,10,3,8);
+
+  // 銃
+  ctx.fillStyle = "white";
+  ctx.fillRect(8,-2,12,4);
+
+  ctx.restore();
+}
+
+function draw(){
+  ctx.fillStyle="#333";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // ステージ枠
+  ctx.strokeStyle="white";
+  ctx.strokeRect(map.x,map.y,map.w,map.h);
+
+  drawHuman(player.x, player.y, player.angle, "cyan");
+
+  enemies.forEach(e=>{
+    const angle = Math.atan2(player.y-e.y, player.x-e.x);
+    drawHuman(e.x, e.y, angle, "red");
+  });
+
+  ctx.fillStyle="yellow";
+  bullets.forEach(b=> ctx.fillRect(b.x-2,b.y-2,4,4));
+
+  ctx.fillStyle="orange";
+  enemyBullets.forEach(b=> ctx.fillRect(b.x-2,b.y-2,4,4));
+
+  if(player.hp <= 0){
+    ctx.fillStyle="white";
+    ctx.font="50px sans-serif";
+    ctx.fillText("GAME OVER", canvas.width/2-150, canvas.height/2);
+  }
+}
+
+function loop(){
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
